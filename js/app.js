@@ -13,6 +13,7 @@ import * as rd from './readiness.js';
 import { runTalk } from './talk.js';
 import { TALK_URL } from './config.js';
 import { brand, applyBrand } from './brand.js';
+import { access, classInfo, classFull, refreshClass, sync } from './clase.js';
 import { EXAMS, partInfo, WRITING, WRITING_CHECKLIST, WRITING_CHECKLIST_A2 } from './content/exam.js';
 
 const root = document.getElementById('app');
@@ -42,6 +43,7 @@ const SKILL_DESC = {
 // ---------- Navegación ----------
 let tab = 'home';
 function go(name, ...args) {
+  if (locked()) return;
   speechSynthesis?.cancel();
   window.scrollTo(0, 0);
   screens[name](...args);
@@ -64,6 +66,53 @@ function startLesson(exercises, title, opts = {}) {
     onExit: () => go(tab),
     onFinish: (res) => screens.result(res),
   });
+}
+
+// ---------- Clase de prueba ----------
+const dateTime = (d) => new Date(d).toLocaleString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+
+function timeLeft(a) {
+  const h = Math.ceil(a.left / 36e5);
+  if (h > 48) return `Quedan ${Math.ceil(h / 24)} días`;
+  return h > 1 ? `Quedan ${h} horas` : 'Última hora';
+}
+
+function fullScreen(attr, html) {
+  window.speechSynthesis?.cancel();
+  document.querySelectorAll('.sheet-wrap').forEach((x) => x.remove());
+  const b = brand();
+  root.innerHTML = `<div class="onb" ${attr}><div class="onb-hero"><div class="logo">${b ? escapeHtml(b.name[0]) : icon('bolt')}</div>${html}</div></div>`;
+}
+
+// Fuera de plazo enseña solo la pantalla de espera o de cierre. Devuelve true si está bloqueada.
+function locked() {
+  const a = access();
+  if (!a || a.phase === 'open') return false;
+  const name = escapeHtml(brand().name);
+  fullScreen(`data-locked="${a.phase}"`, a.phase === 'before'
+    ? `<h1>Empezamos pronto</h1><p>La prueba de ${name} se abre el ${dateTime(a.start)}. Vuelve a abrir este enlace entonces.</p>`
+    : a.kind === 'sample' ? `<h1>La muestra ha terminado</h1><p>Esta versión para ${name} ya no está disponible. Si quieres volver a verla, escribe a quien te envió el enlace.</p>`
+      : `<h1>La prueba ha terminado</h1><p>La prueba de ${name} se cerró el ${dateTime(a.end)}. ¡Gracias por participar! Pregunta a tu profesor por tus resultados.</p>`);
+  return true;
+}
+
+// Con la app abierta: se cierra (o se abre) a su hora.
+function checkAccess() {
+  const a = access();
+  const shown = $('[data-locked]')?.dataset.locked;
+  if (!a || (shown || 'open') === a.phase) return;
+  if (a.phase === 'open') boot();
+  else locked();
+}
+setInterval(checkAccess, 5000);
+document.addEventListener('visibilitychange', checkAccess);
+
+async function shareReport() {
+  const text = rd.reportText();
+  try {
+    if (navigator.share) await navigator.share({ title: `Informe ${rd.currentExam().name}`, text });
+    else { await navigator.clipboard.writeText(text); toast('Informe copiado'); }
+  } catch (_) { /* cancelado */ }
 }
 
 // ---------- Componentes ----------
@@ -129,12 +178,14 @@ function toast(msg) {
 const screens = {
   // ----- Bienvenida y configuración inicial -----
   onboarding(step = 0, draft = {}) {
-    const next = (patch) => screens.onboarding(step + 1, { ...draft, ...patch });
+    const k = classInfo(); // en una clase, el examen lo pone la academia y se salta ese paso
+    const jump = (n) => (k && step + n === 2 ? 2 * n : n);
+    const next = (patch) => screens.onboarding(step + jump(1), { ...draft, ...patch, ...(k ? { goal: k.exam } : {}) });
     const back = step > 0 ? `<button class="icon-btn" data-back>${icon('back')}</button>` : '<span></span>';
-    const dots = `<div class="dots">${[0, 1, 2, 3, 4].map((i) => `<i class="${i <= step ? 'on' : ''}"></i>`).join('')}</div>`;
+    const dots = `<div class="dots">${(k ? [0, 1, 3, 4] : [0, 1, 2, 3, 4]).map((i) => `<i class="${i <= step ? 'on' : ''}"></i>`).join('')}</div>`;
     const frame = (html) => {
       root.innerHTML = `<div class="onb"><header class="onb-top">${back}${dots}<span></span></header>${html}</div>`;
-      $('[data-back]')?.addEventListener('click', () => screens.onboarding(step - 1, draft));
+      $('[data-back]')?.addEventListener('click', () => screens.onboarding(step + jump(-1), draft));
     };
 
     if (step === 0) {
@@ -146,13 +197,15 @@ const screens = {
           <h1>Tu inglés, a tu medida</h1>`}
           <p>Unos minutos al día de vocabulario, gramática, reading, listening y speaking. La app ajusta la dificultad a tu nivel real y te dice cómo vas para tu examen y qué parte tienes que reforzar.</p>
           ${b?.sample ? `<p class="note">Versión de muestra preparada por Bridge para enseñársela al equipo de ${escapeHtml(b.name)}.</p>` : ''}
+          ${k ? `<p class="note">${escapeHtml(k.grupo)} · La prueba se cierra el ${dateTime(k.end)}.</p>` : ''}
         </div>
         <div class="onb-bottom"><button class="btn primary block" data-go>Empezar</button></div>`);
       $('[data-go]').addEventListener('click', () => next({}));
     } else if (step === 1) {
       frame(`
         <h2>¿Cómo te llamas?</h2>
-        <input class="field" id="name" placeholder="Tu nombre" value="${escapeHtml(draft.name || '')}" autocomplete="given-name">
+        <input class="field" id="name" placeholder="Tu nombre" maxlength="30" value="${escapeHtml(draft.name || '')}" autocomplete="given-name">
+        ${k ? `<p class="note">Tu profesor verá este nombre, los días que practicas y tus resultados en cada parte del examen. Si lo prefieres, pon un apodo que reconozca. Los datos se borran 30 días después de la prueba.</p>` : ''}
         <div class="onb-bottom"><button class="btn primary block" data-go disabled>Continuar</button></div>`);
       const inp = $('#name');
       const b = $('[data-go]');
@@ -248,7 +301,8 @@ const screens = {
     const b = brand();
     const focus = engine.dailyFocus();
     shell('home', `
-      ${b ? `<div class="brand-row"><i>${escapeHtml(b.name[0])}</i><span>${escapeHtml(b.name)}</span><small>${b.sample ? 'Muestra · Bridge' : 'con Bridge'}</small></div>` : ''}
+      ${b ? `<div class="brand-row"><i>${escapeHtml(b.name[0])}</i><span>${escapeHtml(b.name)}</span><small>${b.sample ? 'Muestra · Bridge' : access() ? timeLeft(access()) : 'con Bridge'}</small></div>` : ''}
+      ${classFull() ? '<p class="note">El grupo está completo y tu progreso no llega a tu profesor. Avísale.</p>' : ''}
       <header class="topbar">
         <div class="stat flame ${streak ? 'on' : ''}">${icon('flame')}<b>${streak}</b></div>
         <div class="stat xp">${icon('bolt')}<b>${s.xp}</b></div>
@@ -497,7 +551,7 @@ const screens = {
       <section class="card">
         <h3>Objetivo y preferencias</h3>
         <label class="lbl">Objetivo</label>
-        <select class="field" id="goal">${Object.entries(GOALS).map(([k, g]) => `<option value="${k}" ${p.goal === k ? 'selected' : ''}>${g.label}</option>`).join('')}</select>
+        <select class="field" id="goal" ${classInfo() ? 'disabled' : ''}>${Object.entries(GOALS).map(([k, g]) => `<option value="${k}" ${p.goal === k ? 'selected' : ''}>${g.label}</option>`).join('')}</select>
         ${GOALS[p.goal]?.exam ? `<label class="lbl">Fecha del examen</label>
         <input type="date" class="field" id="exam-date" value="${p.examDate || ''}">` : ''}
         <label class="lbl">Minutos al día</label>
@@ -520,7 +574,7 @@ const screens = {
 
       <section class="card">
         <h3>Tus datos</h3>
-        <p class="muted small">Tu progreso se guarda solo en este dispositivo.${TALK_URL ? ' Si usas la conversación con IA, lo que digas se envía a ese servicio para responderte.' : ''} Haz copia de seguridad de vez en cuando.</p>
+        <p class="muted small">${classInfo() ? 'Tu progreso se guarda en este dispositivo. Tu profesor ve tu nombre, los días que practicas y tus resultados por partes; se borran 30 días después de la prueba.' : 'Tu progreso se guarda solo en este dispositivo.'}${TALK_URL ? ' Si usas la conversación con IA, lo que digas se envía a ese servicio para responderte.' : ''} Haz copia de seguridad de vez en cuando.</p>
         <div class="add-row">
           <button class="btn soft" data-export>Exportar copia</button>
           <label class="btn soft">Importar copia<input type="file" accept="application/json" id="import" hidden></label>
@@ -528,11 +582,11 @@ const screens = {
         <button class="btn danger-ghost" data-reset>Borrar todo y empezar de nuevo</button>
       </section>
 
-      <section class="card">
+${classInfo() ? '' : `<section class="card">
         <h3>Instalar en el móvil</h3>
         <p class="muted small"><b>iPhone (Safari):</b> botón Compartir → «Añadir a pantalla de inicio».<br>
         <b>Android (Chrome):</b> menú ⋮ → «Instalar aplicación».</p>
-      </section>`);
+      </section>`}`);
     $('#goal').addEventListener('change', (e) => { p.goal = e.target.value; save(); toast('Objetivo actualizado'); go('profile'); });
     $('#exam-date')?.addEventListener('change', (e) => { p.examDate = e.target.value || null; save(); toast('Fecha guardada'); });
     $('#minutes').addEventListener('change', (e) => { p.minutes = +e.target.value; save(); toast('Guardado'); });
@@ -623,21 +677,15 @@ const screens = {
           ${pp.parts.map(partRow).join('')}
         </section>`).join('')}
 
-      <section class="card">
+      ${classInfo() ? `<p class="note">${icon('user')} Tu profesor ve este informe en su panel. No tienes que enviarle nada.</p>` : `<section class="card">
         <h3>${icon('user')} Para tu profesor</h3>
         <p class="muted small">Envía este informe a tu profesor para que sepa en qué insistir en clase.</p>
         <button class="btn soft" data-share>Compartir informe</button>
-      </section>
+      </section>`}
       <p class="muted small center">La nota es una estimación orientativa calculada con tus respuestas en la app, no una nota oficial. Writing y Speaking se basan en tu autoevaluación.</p>
       ${!p.examDate ? '<p class="muted small center">Añade la fecha de tu examen en Perfil para ver la cuenta atrás.</p>' : ''}`);
     $$('[data-part]').forEach((b) => b.addEventListener('click', () => practicePart(b.dataset.part)));
-    $('[data-share]').addEventListener('click', async () => {
-      const text = rd.reportText();
-      try {
-        if (navigator.share) await navigator.share({ title: `Informe ${exam.name}`, text });
-        else { await navigator.clipboard.writeText(text); toast('Informe copiado'); }
-      } catch (_) { /* cancelado */ }
-    });
+    $('[data-share]')?.addEventListener('click', shareReport);
   },
 
   // ----- Writing con autoevaluación -----
@@ -692,12 +740,14 @@ const screens = {
       store.completeLesson();
       save();
       toast(`Guardado · ${Math.round(score * 100)}% de los criterios`);
+      sync();
       go('exam');
     });
   },
 
   // ----- Resultado de lección -----
   result(res, after) {
+    sync();
     const pct = Math.round(res.accuracy * 100);
     const streak = store.currentStreak();
     const s = get();
@@ -837,7 +887,22 @@ function wordSheet(word, es, source, key) {
 }
 
 // ---------- Arranque ----------
-function boot() {
+async function boot() {
+  if (store.CLASS_CODE) {
+    // La primera vez hace falta conexión; después se abre con lo guardado y se comprueba en segundo plano.
+    if (classInfo()) refreshClass().then(() => { checkAccess(); sync(); });
+    else {
+      fullScreen('', '<p>Abriendo tu clase…</p>');
+      const err = await refreshClass();
+      if (err) {
+        fullScreen('', err === 'clase'
+          ? '<h1>Este enlace no funciona</h1><p>Comprueba que lo has copiado entero o pídeselo otra vez a tu profesor.</p>'
+          : '<h1>Sin conexión</h1><p>Necesitas internet la primera vez que abres la clase.</p><button class="btn primary block" data-retry>Reintentar</button>');
+        $('[data-retry]')?.addEventListener('click', boot);
+        return;
+      }
+    }
+  }
   applyBrand();
   const p = get().profile;
   if (p) {
@@ -848,6 +913,7 @@ function boot() {
     get().texts = get().texts.filter((t) => t.type !== 'song');
     save();
   }
+  if (locked()) return;
   if (!p) screens.onboarding(0);
   else go('home');
 }

@@ -4,14 +4,15 @@
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat"],
   "send_metrics": false,
+  "triggers": { "crons": ["15 3 * * *"] },
   "vars": {
     "MODEL": "claude-haiku-5-5",
     // Tope de conversaciones al día entre todos los alumnos: protege la factura.
     "DAILY_LIMIT": "100",
-    "ORIGINS": "https://carlos-1479.github.io,http://localhost:5173"
+    "ORIGINS": "https://carlos-1479.github.io,http://localhost:5173,http://localhost:5180"
   },
   "d1_databases": [
-    // Al publicar, cambia database_id por el que te dé «wrangler d1 create bridge-ia».
-    { "binding": "DB", "database_name": "bridge-ia", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
+    // Base de datos publicada (Unión Europea). El id no es secreto.
+    { "binding": "DB", "database_name": "bridge-ia", "database_id": "a4fe17aa-3e50-4ee1-8e41-b120f6432497", "migrations_dir": "migrations" }
   ]
 }

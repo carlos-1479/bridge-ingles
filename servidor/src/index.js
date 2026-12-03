@@ -1,16 +1,15 @@
-// Servidor de la conversación con IA (Cloudflare Worker).
+// Servidor de Bridge (Cloudflare Worker): clases de prueba (clase.js) y conversación con IA.
+// Conversación con IA:
 // Guarda la clave de Claude, comprueba el código del alumno y limita el uso.
 // No guarda lo que dice el alumno: el historial viaja en cada petición y se descarta.
 import Anthropic from '@anthropic-ai/sdk';
+import { HttpError } from './http.js';
+import { classRoutes, purge } from './clase.js';
 import { TALK_TOPICS, TALK_MAX_TURNS, TALK_MAX_CHARS, talkOpening } from '../../js/content/talk.js';
 
 const DAY = 864e5;
 const SESSION_MS = 60 * 60 * 1000;
 const LEVELS = ['', 'A1', 'A2', 'B1', 'B2', 'C1'];
-
-class HttpError extends Error {
-  constructor(status, code) { super(code); this.status = status; }
-}
 
 function chatPrompt(lvl, topic) {
   return `You are a friendly English speaking partner for a Spanish-speaking adult. You run practice conversations similar in spirit to the speaking test of a ${LEVELS[lvl]} exam. You are not an official examiner and you never give marks.
@@ -129,6 +128,8 @@ const DEMO_LINES = [
 
 // ---------- Rutas ----------
 const routes = {
+  ...classRoutes,
+
   async '/estado'(b, env) {
     checkReady(env);
     return { quedan: await remaining(env, cleanCode(b.code)), demo: env.DEMO === '1' };
@@ -204,6 +205,8 @@ const routes = {
 };
 
 export default {
+  async scheduled(event, env) { await purge(env); },
+
   async fetch(req, env) {
     const origin = req.headers.get('Origin');
     const allowed = origin && env.ORIGINS.split(',').includes(origin);
@@ -223,7 +226,7 @@ export default {
       if (!body || typeof body !== 'object') throw new HttpError(400, 'datos');
       return send(200, await route(body, env));
     } catch (e) {
-      if (e instanceof HttpError) return send(e.status, { error: e.message, session: e.session });
+      if (e instanceof HttpError) return send(e.status, { error: e.message, session: e.session, ...e.data });
       // Sin el contenido de la conversación en los registros.
       console.error(e instanceof Anthropic.APIError ? `Claude ${e.status} ${e.type ?? e.name}` : `${e.name}: ${e.message}`.slice(0, 120));
       return send(502, { error: 'ia' });

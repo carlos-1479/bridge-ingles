@@ -1,6 +1,6 @@
 # Bridge · Tu inglés a medida
 
-App web (PWA) para aprender inglés cada día desde el móvil. Sin cuentas: el progreso se guarda en el propio dispositivo. Solo la conversación con IA (opcional, en pruebas) usa un servidor.
+App web (PWA) para aprender inglés cada día desde el móvil. Sin cuentas: el progreso se guarda en el propio dispositivo. Solo usan servidor las clases de prueba (el profesor ve a su grupo) y la conversación con IA, en pruebas.
 
 ## Arrancar en el ordenador
 
@@ -20,7 +20,10 @@ Abre http://localhost:5173
 - `js/lesson.js` → reproductor de lecciones y tipos de ejercicio.
 - `js/app.js` → pantallas.
 - `js/brand.js` → nombre y colores de una academia, que llegan en el enlace (`#academia=Nombre,color,color2`).
-- `js/talk.js` y `servidor/` → conversación con IA. Cómo activarla: `servidor/README.md`.
+- `js/clase.js` → clase de prueba del alumno (`#clase=CÓDIGO`): fechas y marca del servidor, y envío del progreso.
+- `profe.html` y `js/profe.js` → panel del profesor.
+- `js/talk.js` → conversación con IA.
+- `servidor/` → clases de prueba y conversación con IA. Cómo publicarlo: `servidor/README.md`.
 - `sw.js` → funcionamiento sin conexión. **Sube `VERSION` cada vez que cambies archivos.**
 
 ## Limitaciones conocidas

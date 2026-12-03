@@ -3,7 +3,17 @@
 const local = ['localhost', '127.0.0.1'].includes(globalThis.location?.hostname);
 const demo = local ? new URLSearchParams(location.search).get('alumno')?.replace(/[^a-z0-9]/gi, '') : '';
 export const IS_DEMO = !!demo;
-const KEY = 'bridge-english-v1' + (demo ? ':' + demo : '');
+
+// Enlace de clase (#clase=CÓDIGO): progreso aparte del personal, y el móvil recuerda la clase aunque
+// luego se abra la dirección sin el enlace. #clase= (vacío) sale de la clase.
+const CLASS_KEY = 'bridge-clase';
+export const CLASS_CODE = (() => {
+  if (demo || !globalThis.location || location.pathname.endsWith('profe.html')) return '';
+  const m = location.hash.match(/^#clase=([a-z0-9]*)$/i);
+  if (m) localStorage.setItem(CLASS_KEY, m[1].toUpperCase());
+  return localStorage.getItem(CLASS_KEY) || '';
+})();
+const KEY = 'bridge-english-v1' + (demo ? ':' + demo : CLASS_CODE ? ':c-' + CLASS_CODE : '');
 
 export const SKILLS = ['vocab', 'grammar', 'reading', 'listening', 'speaking'];
 export const SKILL_LABEL = {
@@ -58,8 +68,16 @@ export function save() {
 
 export function get() { return state; }
 
+// La marca y la clase se mantienen al borrar o importar.
+function keepBrand(next) {
+  const b = state.settings.brand;
+  if (b) next.settings = { ...next.settings, brand: b };
+  if (CLASS_CODE) next.klass = { ...state.klass, sent: '' };
+  return next;
+}
+
 export function reset() {
-  state = fresh();
+  state = keepBrand(fresh());
   save();
 }
 
@@ -68,7 +86,7 @@ export function exportData() { return JSON.stringify(state, null, 2); }
 export function importData(json) {
   const s = JSON.parse(json);
   if (!s || s.version !== 1) throw new Error('Archivo no válido');
-  state = { ...fresh(), ...s };
+  state = keepBrand({ ...fresh(), ...s });
   save();
 }
 
