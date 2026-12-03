@@ -10,6 +10,9 @@ import { speak, canListen, englishVoices, canSpeak } from './speech.js';
 import { icon } from './icons.js';
 import { escapeHtml } from './text.js';
 import * as rd from './readiness.js';
+import { runTalk } from './talk.js';
+import { TALK_URL } from './config.js';
+import { brand, applyBrand } from './brand.js';
 import { EXAMS, partInfo, WRITING, WRITING_CHECKLIST, WRITING_CHECKLIST_A2 } from './content/exam.js';
 
 const root = document.getElementById('app');
@@ -135,11 +138,14 @@ const screens = {
     };
 
     if (step === 0) {
+      const b = brand();
       frame(`
         <div class="onb-hero">
-          <div class="logo">${icon('bolt')}</div>
-          <h1>Tu inglés, a tu medida</h1>
-          <p>Unos minutos al día de vocabulario, gramática, reading, listening y speaking. La app ajusta la dificultad a tu nivel real y practicas con lo que te interesa: tus canciones, tus ofertas de trabajo…</p>
+          ${b ? `<div class="logo">${escapeHtml(b.name[0])}</div>
+          <h1>Tu inglés con ${escapeHtml(b.name)}</h1>` : `<div class="logo">${icon('bolt')}</div>
+          <h1>Tu inglés, a tu medida</h1>`}
+          <p>Unos minutos al día de vocabulario, gramática, reading, listening y speaking. La app ajusta la dificultad a tu nivel real y te dice cómo vas para tu examen y qué parte tienes que reforzar.</p>
+          ${b?.sample ? `<p class="note">Versión de muestra preparada por Bridge para enseñársela al equipo de ${escapeHtml(b.name)}.</p>` : ''}
         </div>
         <div class="onb-bottom"><button class="btn primary block" data-go>Empezar</button></div>`);
       $('[data-go]').addEventListener('click', () => next({}));
@@ -239,7 +245,10 @@ const screens = {
     const streak = store.currentStreak();
     const due = engine.dueWords().length;
     const doneToday = ds.lessons > 0;
+    const b = brand();
+    const focus = engine.dailyFocus();
     shell('home', `
+      ${b ? `<div class="brand-row"><i>${escapeHtml(b.name[0])}</i><span>${escapeHtml(b.name)}</span><small>${b.sample ? 'Muestra · Bridge' : 'con Bridge'}</small></div>` : ''}
       <header class="topbar">
         <div class="stat flame ${streak ? 'on' : ''}">${icon('flame')}<b>${streak}</b></div>
         <div class="stat xp">${icon('bolt')}<b>${s.xp}</b></div>
@@ -251,7 +260,7 @@ const screens = {
         <div class="today-ring">${ring(ds.xp, goalXp)}<div class="ring-label"><b>${ds.xp}</b><small>/${goalXp} XP</small></div></div>
         <div class="today-body">
           <h3>${ds.xp >= goalXp ? '¡Objetivo diario cumplido!' : doneToday ? 'Sigue así' : 'Tu lección de hoy'}</h3>
-          <p class="muted">${s.profile.minutes} min · adaptada a tu nivel y a tu objetivo</p>
+          <p class="muted">${s.profile.minutes} min · ${focus ? `refuerza ${partInfo(focus, rd.currentExam()).name}` : 'adaptada a tu nivel y a tu objetivo'}</p>
           <button class="btn primary" data-daily>${doneToday ? 'Otra lección' : 'Empezar'}</button>
         </div>
       </section>
@@ -304,6 +313,10 @@ const screens = {
       <h1 class="title">Practicar</h1>
       <p class="muted">Refuerza una destreza concreta. Tu punto más débil ahora mismo: <b>${SKILL_LABEL[weakest()]}</b>.</p>
       <div class="list">
+        ${TALK_URL ? `<button class="card row-card" data-talk>
+          <span class="cc-icon warm">${icon('chat')}</span>
+          <span class="grow"><b>Conversación con IA</b><small>Habla 10 minutos y recibe tus correcciones</small></span>
+        </button>` : ''}
         ${SKILLS.map((k) => `
           <button class="card row-card" data-skill="${k}">
             <span class="cc-icon">${icon(SKILL_ICON[k])}</span>
@@ -328,6 +341,7 @@ const screens = {
     $$('[data-skill]').forEach((b) => b.addEventListener('click', () =>
       startLesson(engine.buildSkillLesson(b.dataset.skill), SKILL_LABEL[b.dataset.skill])));
     $('[data-review]').addEventListener('click', () => startLesson(engine.buildReviewLesson(), 'Repaso'));
+    $('[data-talk]')?.addEventListener('click', () => { window.scrollTo(0, 0); runTalk(root, { onExit: () => go('practice') }); });
     $('[data-mistakes]').addEventListener('click', () => startLesson(engine.buildMistakesLesson(), 'Errores'));
     $('[data-texts]').addEventListener('click', () => go('texts'));
   },
@@ -506,7 +520,7 @@ const screens = {
 
       <section class="card">
         <h3>Tus datos</h3>
-        <p class="muted small">Todo se guarda solo en este dispositivo. Haz copia de seguridad de vez en cuando.</p>
+        <p class="muted small">Tu progreso se guarda solo en este dispositivo.${TALK_URL ? ' Si usas la conversación con IA, lo que digas se envía a ese servicio para responderte.' : ''} Haz copia de seguridad de vez en cuando.</p>
         <div class="add-row">
           <button class="btn soft" data-export>Exportar copia</button>
           <label class="btn soft">Importar copia<input type="file" accept="application/json" id="import" hidden></label>
@@ -824,6 +838,7 @@ function wordSheet(word, es, source, key) {
 
 // ---------- Arranque ----------
 function boot() {
+  applyBrand();
   const p = get().profile;
   if (p) {
     // Migración desde versiones anteriores

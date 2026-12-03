@@ -1,0 +1,17 @@
+{
+  "name": "bridge-ia",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "send_metrics": false,
+  "vars": {
+    "MODEL": "claude-haiku-5-5",
+    // Tope de conversaciones al día entre todos los alumnos: protege la factura.
+    "DAILY_LIMIT": "100",
+    "ORIGINS": "https://carlos-1479.github.io,http://localhost:5173"
+  },
+  "d1_databases": [
+    // Al publicar, cambia database_id por el que te dé «wrangler d1 create bridge-ia».
+    { "binding": "DB", "database_name": "bridge-ia", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
+  ]
+}

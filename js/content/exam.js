@@ -1,6 +1,8 @@
 // Contenido con el formato de los exámenes Cambridge A2 Key, B1 Preliminary, B2 First y C1 Advanced.
 // Todo es material original: mismo tipo de tarea, no preguntas oficiales.
 // En los textos, {n} marca el hueco n (empezando en 1).
+// La ampliación de B2 First está en b2.js.
+import { B2_UOE1, B2_UOE2, B2_UOE3, B2_KWT, B2_LISTEN, B2_SPEAK, B2_WRITING } from './b2.js';
 
 // Partes que la app sabe entrenar. Cada examen elige cuáles tiene y cómo se llaman.
 export const PARTS = {
@@ -217,6 +219,7 @@ export const UOE1 = [
       { options: ['abandoned', 'resigned', 'retired', 'deserted'], answer: 0 },
     ],
   },
+  ...B2_UOE1,
 ];
 
 // ---------- Use of English 2: open cloze ----------
@@ -256,6 +259,7 @@ export const UOE2 = [
     text: `Curiosity is often described as the engine of learning. Children ask hundreds of questions a day, but {1} they grow older, many of them stop. Some researchers believe this is {2} to school systems that reward correct answers rather {3} interesting questions. {4} this is true or not, there is evidence that curious adults learn faster and remember more. In one experiment, participants {5} were curious about a topic were better at recalling unrelated information presented at the same time. It seems that curiosity puts the brain into a state in {6} it is ready to absorb whatever comes {7} way. The good news is that curiosity can be trained, {8} as any other skill can.`,
     gaps: [['as'], ['due', 'down', 'owing'], ['than'], ['whether'], ['who', 'that'], ['which'], ['its'], ['just']],
   },
+  ...B2_UOE2,
 ];
 
 // ---------- Use of English 3: word formation ----------
@@ -302,6 +306,7 @@ export const UOE3 = [
       { stem: 'ADAPT', answers: ['adaptability'] },
     ],
   },
+  ...B2_UOE3,
 ];
 
 // ---------- Use of English 4: key word transformations ----------
@@ -311,7 +316,7 @@ const kwt = [
   ['b2first', 'It wasn\'t necessary for you to bring a present.', 'NEED', 'You', 'a present.', ["didn't need to bring", "needn't have brought"]],
   ['b2first', 'I\'d prefer to stay at home tonight.', 'RATHER', 'I', 'at home tonight.', ['would rather stay']],
   ['b2first', 'People say the company is planning to close the factory.', 'SAID', 'The company', 'planning to close the factory.', ['is said to be']],
-  ['b2first', 'Although it was raining, we went for a walk.', 'DESPITE', 'We went for a walk', 'raining.', ['despite it being', 'despite the fact it was']],
+  ['b2first', 'Although the weather was bad, we went for a walk.', 'DESPITE', 'We went for a walk', 'weather.', ['despite the bad']],
   ['b2first', 'Someone stole my bike last night.', 'HAD', 'I', 'last night.', ['had my bike stolen']],
   ['b2first', 'It\'s a pity I didn\'t study harder for the exam.', 'WISH', 'I', 'harder for the exam.', ['wish I had studied']],
   ['b2first', 'Paul is too young to drive a car.', 'ENOUGH', 'Paul', 'drive a car.', ["isn't old enough to"]],
@@ -335,7 +340,7 @@ const kwt = [
 export const UOE4 = kwt.map(([exam, s1, key, before, after, answers]) => ({
   id: 'u4_' + (before + key + after).toLowerCase().replace(/[^a-z]+/g, '').slice(0, 30),
   exam, lvl: exam === 'c1adv' ? 5 : 4, s1, key, before, after, answers,
-}));
+})).concat(B2_KWT);
 
 // ---------- Listening: extractos cortos (los lee la voz del móvil) ----------
 // [examen, transcripción, pregunta, opciones (la primera es la correcta)]
@@ -390,7 +395,7 @@ const listen = [
 export const LISTEN = listen.map(([exam, script, q, options], i) => ({
   id: 'l_' + exam + '_' + q.toLowerCase().replace(/[^a-z]+/g, '').slice(0, 24),
   exam, lvl: EXAMS[exam].lvl, script, q, options, answer: 0,
-}));
+})).concat(B2_LISTEN);
 
 // ---------- Speaking Part 1 (entrevista) ----------
 export const SPEAK_QUESTIONS = [
@@ -422,7 +427,7 @@ export const SPEAK_QUESTIONS = [
   ['c1adv', 'How do you think technology will change the way people work in the future?'],
   ['c1adv', 'What are the advantages and disadvantages of working from home?'],
   ['c1adv', 'Is it more important to enjoy your job or to earn a good salary?'],
-].map(([exam, q]) => ({ id: 'sp_' + q.toLowerCase().replace(/[^a-z]+/g, '').slice(0, 28), exam, lvl: EXAMS[exam].lvl, q }));
+].map(([exam, q]) => ({ id: 'sp_' + q.toLowerCase().replace(/[^a-z]+/g, '').slice(0, 28), exam, lvl: EXAMS[exam].lvl, q })).concat(B2_SPEAK);
 
 // ---------- Writing (autoevaluación con checklist) ----------
 export const WRITING = [
@@ -520,6 +525,7 @@ Discuss TWO of the methods below. Explain which method you think is more effecti
 • free sports facilities`,
     phrases: ['It is widely acknowledged that …', 'A compelling argument in favour of … is that …', 'That said, …', 'This is not to suggest that …', 'On balance, I would argue that …'],
   },
+  ...B2_WRITING,
 ];
 
 export const WRITING_CHECKLIST = [

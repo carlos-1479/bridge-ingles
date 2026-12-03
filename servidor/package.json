@@ -1,0 +1,18 @@
+{
+  "name": "bridge-ia",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler d1 migrations apply bridge-ia --local && wrangler dev --port 8787",
+    "demo": "wrangler d1 migrations apply bridge-ia --local && wrangler dev --port 8787 --var DEMO:1",
+    "codigos": "node codigos.mjs",
+    "uso": "node uso.mjs",
+    "publicar": "wrangler d1 migrations apply bridge-ia --remote && wrangler deploy"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.16.0"
+  },
+  "devDependencies": {
+    "wrangler": "^4.170.0"
+  }
+}

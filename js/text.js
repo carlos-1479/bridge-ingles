@@ -12,6 +12,7 @@ const CONTRACTIONS = [
   [/\bwe've\b/g, 'we have'], [/\bthey've\b/g, 'they have'], [/\bi'll\b/g, 'i will'],
   [/\byou'll\b/g, 'you will'], [/\bwe'll\b/g, 'we will'], [/\bthey'll\b/g, 'they will'],
   [/\bi'd\b/g, 'i would'], [/\byou'd\b/g, 'you would'], [/\bwe'd\b/g, 'we would'],
+  [/\bhadn't\b/g, 'had not'], [/\bmustn't\b/g, 'must not'], [/\bneedn't\b/g, 'need not'],
   [/\blet's\b/g, 'let us'], [/\bgonna\b/g, 'going to'], [/\bwanna\b/g, 'want to'],
 ];
 
@@ -26,6 +27,20 @@ export function normalize(s) {
   t = t.replace(/a\.m\./g, 'am').replace(/p\.m\./g, 'pm');
   t = t.replace(/[^a-z0-9' ]+/g, ' ').replace(/'/g, '').replace(/\s+/g, ' ').trim();
   return t.split(' ').map((w) => NUMBERS[w] || w).join(' ');
+}
+
+// Igual que comparar con normalize, pero acepta que 'd sea had o would y que 's sea is o has.
+export function sameSentence(a, b) {
+  const forms = (s) => {
+    const t = s.replace(/[’‘`´]/g, "'");
+    const out = [t];
+    for (const d of ['had', 'would']) for (const z of ['is', 'has']) {
+      out.push(t.replace(/\b(i|you|he|she|it|we|they)'d\b/gi, `$1 ${d}`).replace(/\b(he|she|it|there)'s\b/gi, `$1 ${z}`));
+    }
+    return out.map(normalize);
+  };
+  const fb = forms(b);
+  return forms(a).some((x) => fb.includes(x));
 }
 
 export function words(s) {

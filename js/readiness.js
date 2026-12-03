@@ -84,7 +84,8 @@ export function report() {
   for (const p of parts) {
     const paper = papers.find((x) => x.id === p.paper);
     const share = (p.weight / paper.parts.reduce((a, x) => a + x.weight, 0)) * paper.share;
-    p.impact = Math.max(0, target - p.pct) * share;
+    p.gap = Math.max(0, target - p.pct);
+    p.impact = p.gap * share;
   }
   // Solo priorizamos partes con datos reales; las demás se marcan como "sin evaluar"
   const priorities = parts.filter((p) => p.pct < exam.passPct + 0.12 && p.n >= 3).sort((a, b) => b.impact - a.impact).slice(0, 3);
@@ -99,10 +100,10 @@ export function report() {
 }
 
 // Parte en la que más conviene practicar ahora (para la lección diaria).
-export function weightedPart(candidates) {
+export function weightedPart(candidates, weight = (p) => 0.05 + p.impact * 10) {
   const r = report();
   if (!r) return null;
-  const list = r.parts.filter((p) => candidates.includes(p.id)).map((p) => ({ id: p.id, w: 0.05 + p.impact * 10 }));
+  const list = r.parts.filter((p) => candidates.includes(p.id)).map((p) => ({ id: p.id, w: weight(p) }));
   if (!list.length) return null;
   const total = list.reduce((a, b) => a + b.w, 0);
   let x = Math.random() * total;
@@ -118,17 +119,18 @@ export function reportText() {
   const pct = (x) => Math.round(x * 100) + '%';
   const lines = [
     `Informe de preparación · ${r.exam.name}`,
+    s.settings.brand ? s.settings.brand.name : '',
     `Alumno: ${s.profile.name} · ${new Date().toLocaleDateString('es-ES')}`,
     r.days != null ? `Examen en ${r.days} días` : '',
     `Nota estimada: ${r.overall} (${r.grade}) · aprobado: ${r.exam.pass}${r.reliable ? '' : ' · estimación inicial, pocos datos'}`,
     '',
-    ...r.papers.map((p) => `${p.name}: ${p.score} · ${pct(p.pct)}`),
-    '',
-    'Por partes:',
-    ...r.parts.map((p) => `· ${p.name} (${p.short}): ${pct(p.pct)} · ${p.n} respuestas`),
-    '',
     `Prioridades: ${r.priorities.map((p) => p.name).join(', ') || 'aún sin datos suficientes'}`,
     r.strong.length ? `Puntos fuertes: ${r.strong.map((p) => p.name).join(', ')}` : '',
+    '',
+    ...r.papers.map((p) => `${p.name}: ${p.n ? `${p.score} · ${pct(p.pct)}` : 'sin evaluar'}`),
+    '',
+    'Por partes:',
+    ...r.parts.map((p) => `· ${p.name} (${p.short}): ${p.n ? `${pct(p.pct)} · ${p.n} ${p.n === 1 ? 'respuesta' : 'respuestas'}` : 'sin evaluar'}`),
   ];
   return lines.filter((l, i) => l !== '' || lines[i - 1] !== '').join('\n');
 }

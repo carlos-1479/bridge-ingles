@@ -1,4 +1,6 @@
 // Textos de reading con preguntas de comprensión. Todo el contenido es original.
+import { B2_READING } from './b2-reading.js';
+
 export const READING = [
   {
     id: 'r_first-day', lvl: 1, topic: 'work', title: 'My first day',
@@ -92,4 +94,5 @@ export const READING = [
       { q: 'According to the author, what is the key question?', options: ['Whether jobs will change', 'Who will pay for the transition', 'Which machines are best'], answer: 1 },
     ],
   },
+  ...B2_READING,
 ];

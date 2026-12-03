@@ -4,7 +4,7 @@ import { VOCAB } from './content/vocab.js';
 import { SENTENCES } from './content/sentences.js';
 import { GRAMMAR } from './content/grammar.js';
 import { READING } from './content/reading.js';
-import { get, save, today, SKILLS } from './store.js';
+import { get, save, today, dayStats, SKILLS } from './store.js';
 import { shuffle, tiles } from './text.js';
 import { UOE1, UOE2, UOE3, UOE4, LISTEN, SPEAK_QUESTIONS, NOTICES, PARTS, partInfo } from './content/exam.js';
 import { currentExam, updatePart, weightedPart, ensureParts } from './readiness.js';
@@ -145,7 +145,7 @@ function vocabExercise(w, isNew) {
   const s = get();
   const pool = allWords();
   const box = s.srs[w.id]?.box || 0;
-  const base = { skill: 'vocab', lvl: w.lvl, itemId: w.id, wordId: w.id };
+  const base = { skill: 'vocab', lvl: w.lvl, itemId: w.id, wordId: w.id, ...(w.fromClass ? { badge: 'Vocabulario de clase' } : {}) };
   const ex = w.ex ? `<div class="hint">“${w.ex}”</div>` : '';
   if (isNew) {
     return { ...base, kind: 'choice', badge: 'Palabra nueva', audio: w.en, autoplay: true,
@@ -415,7 +415,7 @@ function clozeExercise(part, gapsToAsk) {
   let active = t.gaps.map((_, i) => i);
   if (gapsToAsk && gapsToAsk < active.length) {
     const pref = active.filter((i) => !s.items[`${t.id}#${i}`] || s.items[`${t.id}#${i}`].lastWrong);
-    active = shuffle(pref.length >= gapsToAsk ? pref : active).slice(0, gapsToAsk).sort((a, b) => a - b);
+    active = shuffle(pref.length ? pref : active).slice(0, gapsToAsk).sort((a, b) => a - b);
   }
   return { kind: 'cloze', mode: CLOZE_MODE[part], part, skill: PARTS[part].skill, lvl: t.lvl,
     itemId: t.id, title: t.title, text: t.text, gaps: t.gaps, active, badge: badgeOf(part) };
@@ -453,37 +453,48 @@ function examReading() {
 
 function forExam(pool) { const id = currentExam().id; return pool.filter((x) => x.exam === id); }
 
+// Parte que se refuerza en la próxima lección: manda lo floja que esté y, algo menos, lo que
+// puntúa (si no, Listening, que es un examen entero, saldría casi siempre). Se fija al mostrarla para que la lección coincida.
+const FOCUS_PARTS = ['uoe1', 'uoe2', 'uoe3', 'uoe4', 'notices', 'listen'];
+export function dailyFocus() {
+  const exam = currentExam();
+  if (!exam) return null;
+  const s = get();
+  const key = `${exam.id} ${today()} ${dayStats().lessons}`;
+  if (s.focus?.key !== key) {
+    s.focus = { key, part: weightedPart(FOCUS_PARTS, (p) => (0.05 + p.gap) ** 3 * Math.sqrt(p.impact / (p.gap || 1) + 0.01)) };
+    save();
+  }
+  return s.focus.part;
+}
+
+// Cada lección toca todas las partes, y la que más nota puede darte lleva ejercicios de más.
 function buildExamDaily() {
   ensureParts();
   const s = get();
   const size = SIZE[s.profile?.minutes] || 12;
   const long = size >= 12;
-  const due = dueWords().slice(0, long ? 2 : 1);
-  const fresh = newWords(1);
-  const out = [...fresh.map((w) => vocabExercise(w, true)), ...due.map((w) => vocabExercise(w, false))];
-
   const exam = currentExam();
-  const cloze = clozeExercise(weightedPart(['uoe1', 'uoe2', 'uoe3']), long ? 4 : 3);
-  if (cloze) out.push(cloze);
+  const focus = dailyFocus();
+  const due = dueWords().slice(0, long ? 2 : 1);
+  const out = [...due.map((w) => vocabExercise(w, false)), ...newWords(1).map((w) => vocabExercise(w, true))];
+
+  const extra = size >= 16 ? 4 : long ? 2 : 1;
+  const count = (part) => 1 + (focus === part ? extra : 0);
+  const clozePart = CLOZE_POOL[focus] ? focus : weightedPart(['uoe1', 'uoe2', 'uoe3']);
+  const cloze = clozeExercise(clozePart, (long ? 4 : 3) + (clozePart === focus ? extra : 0));
   // B2/C1: transformaciones. A2/B1: avisos y mensajes cortos (Reading 1)
-  const kwts = exam.parts.uoe4
-    ? pickFresh(forExam(UOE4), long ? 2 : 1).map(kwtExercise)
-    : pickFresh(forExam(NOTICES), long ? 2 : 1).map(noticeExercise);
-  out.push(kwts[0]);
-  out.push(...pickFresh(forExam(LISTEN), long ? 2 : 1).map(examListenExercise));
-  if (long) { const r = examReading(); if (r) out.push(r); }
-  else out.push(...sentenceExercises('reading', 1, new Set()));
-  if (kwts[1]) out.push(kwts[1]);
+  const short = exam.parts.uoe4
+    ? pickFresh(forExam(UOE4), count('uoe4')).map(kwtExercise)
+    : pickFresh(forExam(NOTICES), count('notices')).map(noticeExercise);
+  const listening = pickFresh(forExam(LISTEN), count('listen')).map(examListenExercise);
+
+  out.push(cloze, short[0], listening[0]);
+  if (long) out.push(examReading());
+  else if (CLOZE_POOL[focus]) out.push(...sentenceExercises('reading', 1, new Set()));
+  out.push(...short.slice(1), ...listening.slice(1));
   out.push(...pickFresh(forExam(SPEAK_QUESTIONS), 1).map(speakFreeExercise));
-  if (size >= 15) {
-    // Refuerzo extra en la parte que más nota te puede dar
-    const extra = weightedPart(['uoe1', 'uoe2', 'uoe3', 'uoe4', 'notices', 'listen']);
-    if (extra === 'uoe4') out.push(...pickFresh(forExam(UOE4), 2).map(kwtExercise));
-    else if (extra === 'notices') out.push(...pickFresh(forExam(NOTICES), 2).map(noticeExercise));
-    else if (extra === 'listen') out.push(...pickFresh(forExam(LISTEN), 2).map(examListenExercise));
-    else { const c = clozeExercise(extra, 4); if (c) out.push(c); }
-    out.push(...sentenceExercises('speaking', 1, new Set()));
-  }
+  if (size >= 16) out.push(...sentenceExercises('speaking', 1, new Set()));
   return out.filter(Boolean);
 }
 

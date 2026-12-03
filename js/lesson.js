@@ -1,6 +1,6 @@
 // Reproductor de lecciones: muestra cada ejercicio, comprueba y da feedback.
 import { speak, canListen, canSpeak, listen } from './speech.js';
-import { checkTyped, normalize, speechScore, shuffle, escapeHtml } from './text.js';
+import { checkTyped, normalize, speechScore, shuffle, escapeHtml, sameSentence } from './text.js';
 import { applyResult, applyMatchResult, addCustomWord } from './engine.js';
 import { get, addXp, recordAnswer, completeLesson, save, SKILLS } from './store.js';
 import { icon } from './icons.js';
@@ -404,9 +404,9 @@ const renderers = {
     return {
       check() {
         inp.disabled = true;
-        const full = (mid) => normalize(`${ex.before} ${mid} ${ex.after}`);
+        const full = (mid) => `${ex.before} ${mid} ${ex.after}`;
         const usesKey = normalize(inp.value).replace(/ /g, '').includes(normalize(ex.key).replace(/ /g, ''));
-        const ok = usesKey && ex.answers.some((a) => full(a) === full(inp.value));
+        const ok = usesKey && ex.answers.some((a) => sameSentence(full(a), full(inp.value)));
         inp.classList.add(ok ? 'correct' : 'wrong');
         return { ok, detail: !usesKey ? `Tienes que usar la palabra clave: ${ex.key}` : '' };
       },

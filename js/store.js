@@ -1,5 +1,9 @@
 // Estado de la app guardado en el propio móvil (localStorage).
-const KEY = 'bridge-english-v1';
+// En el ordenador, ?alumno=nombre abre un progreso aparte (para enseñar varios alumnos a la vez).
+const local = ['localhost', '127.0.0.1'].includes(globalThis.location?.hostname);
+const demo = local ? new URLSearchParams(location.search).get('alumno')?.replace(/[^a-z0-9]/gi, '') : '';
+export const IS_DEMO = !!demo;
+const KEY = 'bridge-english-v1' + (demo ? ':' + demo : '');
 
 export const SKILLS = ['vocab', 'grammar', 'reading', 'listening', 'speaking'];
 export const SKILL_LABEL = {

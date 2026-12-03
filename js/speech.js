@@ -47,7 +47,8 @@ const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 export function canListen() { return !!Recognition; }
 
 // Devuelve una lista de transcripciones alternativas.
-export function listen({ onStart } = {}) {
+// untilEnd: espera a que el micro se cierre del todo, para poder volver a escuchar justo después.
+export function listen({ onStart, untilEnd = false } = {}) {
   return new Promise((resolve, reject) => {
     if (!Recognition) return reject(new Error('unsupported'));
     speechSynthesis?.cancel();
@@ -57,15 +58,17 @@ export function listen({ onStart } = {}) {
     r.maxAlternatives = 5;
     r.continuous = false;
     let done = false;
+    let heard = [];
     r.onstart = () => onStart?.();
     r.onresult = (e) => {
       done = true;
       const alts = [];
       for (const res of e.results) for (const alt of res) alts.push(alt.transcript);
-      resolve(alts);
+      heard = alts;
+      if (!untilEnd) resolve(alts);
     };
     r.onerror = (e) => { done = true; reject(new Error(e.error || 'error')); };
-    r.onend = () => { if (!done) resolve([]); };
+    r.onend = () => { if (!done || untilEnd) resolve(heard); };
     r.start();
     listen.stop = () => r.stop();
   });
